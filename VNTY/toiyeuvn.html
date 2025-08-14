@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Việt Nam tôi yêu</title>
+<style>
+    body { font-family: Arial, sans-serif; background: #f0f9ff; text-align: center; font-size: 28px; }
+    button { padding: 10px 20px; font-size: 26px; margin: 5px; border: none; border-radius: 8px; background: #4CAF50; color: white; }
+    button:hover { background: #45a049; cursor: pointer; }
+    #timer { font-size: 32px; font-weight: bold; color: #ff4500; margin: 10px 0; }
+    #feedback { font-size: 32px; font-weight: bold; margin-top: 10px; }
+    .match-container, .drag-container { display: flex; justify-content: center; gap: 40px; flex-wrap: wrap; margin-top: 20px; }
+    .match-col { display: flex; flex-direction: column; gap: 10px; }
+    select { font-size: 24px; padding: 5px; }
+    .draggable { padding: 10px; background: #ffe4b5; border: 2px solid #ccc; border-radius: 5px; cursor: grab; }
+    .dropzone { padding: 15px; min-width: 200px; min-height: 50px; border: 2px dashed #999; background: #fafafa; }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+    <h1>Trò chơi: Việt Nam tôi yêu</h1>
+
+    <div id="start-screen">
+        <p>Nhập tên của bạn:</p>
+        <input type="text" id="player-name" style="font-size:28px; padding:5px;">
+        <br><br>
+        <button onclick="startGame()">Bắt đầu</button>
+    </div>
+
+    <div id="quiz-screen" style="display:none;">
+        <p id="timer"></p>
+        <div id="question-area"></div>
+        <p id="feedback"></p>
+    </div>
+
+    <div id="end-screen" style="display:none;">
+        <h2>Kết thúc trò chơi!</h2>
+        <p id="final-score"></p>
+        <h3>Bảng xếp hạng</h3>
+        <ol id="score-list"></ol>
+        <button onclick="location.reload()">Chơi lại</button>
+    </div>
+</div>
+
+<!-- Âm thanh -->
+<audio id="bg-music" src="nhac_nen_vui_ve_song_dong_de_thuong.mp3" loop></audio>
+<audio id="correct-sound" src="tieng_vo_tay.mp3"></audio>
+<audio id="wrong-sound" src="am_thanh_tra_loi_sai.mp3"></audio>
+
+<script>
+const questions = [
+    { type: "mcq", question: "Dạng địa hình nào chiếm 3/4 diện tích Việt Nam?", answers: ["Đồng bằng", "Đồi núi", "Sa mạc"], correct: 1 },
+    { type: "mcq", question: "Khí hậu Việt Nam thuộc loại nào?", answers: ["Nhiệt đới ẩm gió mùa", "Ôn đới", "Hàn đới"], correct: 0 },
+    { type: "mcq", question: "Sông nào là một trong ba con sông lớn nhất Việt Nam?", answers: ["Sông Hồng", "Sông Thames", "Sông Nile"], correct: 0 },
+    { type: "mcq", question: "Than đá tập trung nhiều nhất ở đâu?", answers: ["Quảng Ninh", "Đà Nẵng", "Cần Thơ"], correct: 0 },
+    { type: "match", question: "Nối cột A với cột B: Địa hình ↔ Đặc điểm", pairs: [
+        { left: "Đồng bằng", right: "Bằng phẳng, màu mỡ" },
+        { left: "Đồi núi", right: "Chiếm 3/4 diện tích" },
+        { left: "Duyên hải miền Trung", right: "Hẹp, bị chia cắt" }
+    ]},
+    { type: "match", question: "Nối cột A với cột B: Khoáng sản ↔ Nơi phân bố", pairs: [
+        { left: "Than đá", right: "Quảng Ninh" },
+        { left: "Dầu mỏ", right: "Thềm lục địa" },
+        { left: "Sắt", right: "Yên Bái" }
+    ]},
+    { type: "drag", question: "Kéo thả tên thành phần tự nhiên vào ô đúng", items: [
+        { name: "Địa hình", target: "Có đồng bằng và đồi núi" },
+        { name: "Khí hậu", target: "Nhiệt đới ẩm gió mùa" },
+        { name: "Sông ngòi", target: "Mạng lưới dày đặc" }
+    ]}
+];
+
+let currentQuestionIndex = 0;
+let score = 0;
+let timer;
+let playerName = "";
+let attempt = 0;
+
+function startGame() {
+    playerName = document.getElementById("player-name").value.trim();
+    if (!playerName) { alert("Vui lòng nhập tên!"); return; }
+    document.getElementById("start-screen").style.display = "none";
+    document.getElementById("quiz-screen").style.display = "block";
+    document.getElementById("bg-music").play();
+    score = 0; currentQuestionIndex = 0; showQuestion();
+}
+
+function startTimer() {
+    let timeLeft = 30;
+    document.getElementById("timer").textContent = `Thời gian: ${timeLeft}s`;
+    timer = setInterval(() => {
+        timeLeft--;
+        document.getElementById("timer").textContent = `Thời gian: ${timeLeft}s`;
+        if (timeLeft <= 0) {
+            clearInterval(timer);
+            showCorrectAnswer();
+        }
+    }, 1000);
+}
+
+function showQuestion() {
+    clearInterval(timer);
+    startTimer();
+    attempt = 0;
+    document.getElementById("feedback").textContent = "";
+    let q = questions[currentQuestionIndex];
+    let area = document.getElementById("question-area");
+    area.innerHTML = `<p>${q.question}</p>`;
+
+    if (q.type === "mcq") {
+        q.answers.forEach((ans, idx) => {
+            let btn = document.createElement("button");
+            btn.textContent = ans;
+            btn.onclick = () => checkMCQ(idx);
+            area.appendChild(btn);
+        });
+    } 
+    else if (q.type === "match") {
+        let leftCol = q.pairs.map(p => `<div>${p.left}</div>`).join("");
+        let rightCol = q.pairs.map((p, i) => `<div><select id="match${i}"><option value="">--Chọn--</option>${q.pairs.map(pp=>`<option>${pp.right}</option>`).join("")}</select></div>`).join("");
+        area.innerHTML += `<div class="match-container"><div class="match-col">${leftCol}</div><div class="match-col">${rightCol}</div></div><br><button onclick="checkMatch()">Xác nhận</button>`;
+    }
+    else if (q.type === "drag") {
+        let targets = q.items.map(it => `<div class="dropzone" data-target="${it.name}">${it.target}</div>`).join("");
+        let draggables = q.items.map(it => `<div class="draggable" draggable="true" data-name="${it.name}">${it.name}</div>`).join("");
+        area.innerHTML += `<div class="drag-container">${targets}</div><br><div class="drag-container">${draggables}</div><br><button onclick="checkDrag()">Xác nhận</button>`;
+        initDragDrop();
+    }
+}
+
+function checkMCQ(selected) {
+    let q = questions[currentQuestionIndex];
+    if (selected === q.correct) {
+        correctAction();
+    } else {
+        wrongAction(q.answers[q.correct]);
+    }
+}
+
+function checkMatch() {
+    let q = questions[currentQuestionIndex];
+    let correctCount = 0;
+    q.pairs.forEach((p, i) => {
+        let sel = document.getElementById("match"+i).value;
+        if (sel === p.right) correctCount++;
+    });
+    if (correctCount === q.pairs.length) correctAction();
+    else wrongAction(q.pairs.map(p=>`${p.left} - ${p.right}`).join(", "));
+}
+
+function initDragDrop() {
+    document.querySelectorAll(".draggable").forEach(el => {
+        el.addEventListener("dragstart", e => {
+            e.dataTransfer.setData("text", e.target.dataset.name);
+        });
+    });
+    document.querySelectorAll(".dropzone").forEach(el => {
+        el.addEventListener("dragover", e => e.preventDefault());
+        el.addEventListener("drop", e => {
+            e.preventDefault();
+            e.target.textContent = e.dataTransfer.getData("text");
+            e.target.dataset.dropped = e.dataTransfer.getData("text");
+        });
+    });
+}
+
+function checkDrag() {
+    let q = questions[currentQuestionIndex];
+    let correctCount = 0;
+    document.querySelectorAll(".dropzone").forEach(el => {
+        if (el.dataset.dropped === el.dataset.target) correctCount++;
+    });
+    if (correctCount === q.items.length) correctAction();
+    else wrongAction(q.items.map(it=>`${it.name} - ${it.target}`).join(", "));
+}
+
+function correctAction() {
+    clearInterval(timer);
+    document.getElementById("feedback").textContent = "Chính xác!";
+    document.getElementById("feedback").style.color = "green";
+    document.getElementById("correct-sound").play();
+    score++;
+    setTimeout(nextQuestion, 1500);
+}
+
+function wrongAction(correctAns) {
+    document.getElementById("feedback").textContent = "Sai rồi!";
+    document.getElementById("feedback").style.color = "red";
+    document.getElementById("wrong-sound").play();
+    attempt++;
+    if (attempt >= 2) {
+        showCorrectAnswer(correctAns);
+    }
+}
+
+function showCorrectAnswer(ans) {
+    clearInterval(timer);
+    if (ans) {
+        document.getElementById("feedback").textContent = `Đáp án đúng: ${ans}`;
+        document.getElementById("feedback").style.color = "blue";
+    }
+    setTimeout(nextQuestion, 2000);
+}
+
+function nextQuestion() {
+    currentQuestionIndex++;
+    if (currentQuestionIndex < questions.length) {
+        showQuestion();
+    } else {
+        endGame();
+    }
+}
+
+function endGame() {
+    document.getElementById("quiz-screen").style.display = "none";
+    document.getElementById("end-screen").style.display = "block";
+    document.getElementById("final-score").textContent = `${playerName}, bạn được ${score}/${questions.length} điểm.`;
+    saveScore();
+    showLeaderboard();
+}
+
+function saveScore() {
+    let scores = JSON.parse(localStorage.getItem("leaderboard")) || [];
+    scores.push({ name: playerName, score });
+    scores.sort((a, b) => b.score - a.score);
+    localStorage.setItem("leaderboard", JSON.stringify(scores.slice(0, 5)));
+}
+
+function showLeaderboard() {
+    let scores = JSON.parse(localStorage.getItem("leaderboard")) || [];
+    let list = document.getElementById("score-list");
+    list.innerHTML = "";
+    scores.forEach(s => {
+        let li = document.createElement("li");
+        li.textContent = `${s.name} - ${s.score} điểm`;
+        list.appendChild(li);
+    });
+}
+</script>
+</body>
+</html>
